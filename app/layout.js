@@ -17,10 +17,10 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en" className="!scroll-smooth" suppressHydrationWarning>
       <body className={`relative w-full ${playfair.className}`}>
-        <Navbar />
+        {/* <Navbar /> */}
         {/* <HeaderMobile /> */}
         {children}
-        <Footer />
+        {/* <Footer /> */}
       </body>
     </html>
   );
