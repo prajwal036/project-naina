@@ -6,11 +6,15 @@ import { useEffect, useState } from "react";
 import { IoMenu } from "react-icons/io5";
 import { IoClose } from "react-icons/io5";
 import { usePathname } from "next/navigation";
+import { useSession, signIn, signOut } from "next-auth/react";
 
 export default function Navbar() {
   const [navbarChange, setNavbarChange] = useState(false);
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const { data: session } = useSession();
+  const isAdmin = session?.user?.isAdmin;
+
   useEffect(() => {
     const handleScroll = () => {
       if (window.scrollY >= 680) {
@@ -26,6 +30,7 @@ export default function Navbar() {
       window.removeEventListener("scroll", handleScroll);
     };
   }, []);
+
   return (
     <>
       <nav
@@ -76,7 +81,7 @@ export default function Navbar() {
               <Link
                 className="w-full"
                 href={"/"}
-                onClick={() => setOpen(!open)}
+                onClick={() => setOpen(false)}
               >
                 HOME
               </Link>
@@ -85,13 +90,13 @@ export default function Navbar() {
               <Link
                 className="mb-4"
                 href={"#about"}
-                onClick={() => setOpen(!open)}
+                onClick={() => setOpen(false)}
               >
                 ABOUT
               </Link>
             </li>
             <li className="p-2 hover:scale-110 duration-200 cursor-pointer ">
-              <Link href={"#contact"} onClick={() => setOpen(!open)}>
+              <Link href={"#contact"} onClick={() => setOpen(false)}>
                 CONTACT US
               </Link>
             </li>
@@ -99,21 +104,54 @@ export default function Navbar() {
               <Link
                 href={"/gallery"}
                 className="uppercase"
-                onClick={() => setOpen(!open)}
+                onClick={() => setOpen(false)}
               >
                 Gallery
               </Link>
             </li>
-            {/* <li className="p-2 hover:scale-110 duration-200 cursor-pointer border-white">
-              <Link href={"/"} className="uppercase">
-                Pre-Checkin
-              </Link>
-            </li>
-            <li className="p-2 cursor-pointer">
-              <Link href={"/"} className="uppercase">
-                Book Now
-              </Link>
-            </li> */}
+
+            {/* Admin Dashboard button */}
+            {isAdmin && (
+              <li className="p-2 hover:scale-110 duration-200 cursor-pointer">
+                <Link
+                  href={"/dashboard"}
+                  className="uppercase bg-amber-500 text-black px-3 py-1 rounded-md font-semibold hover:bg-amber-400 transition-colors"
+                  onClick={() => setOpen(false)}
+                >
+                  Dashboard
+                </Link>
+              </li>
+            )}
+
+            {/* Auth button */}
+            {session ? (
+              <li className="p-2 flex items-center gap-2">
+                {session.user?.image && (
+                  <Image
+                    src={session.user.image}
+                    width={28}
+                    height={28}
+                    alt="avatar"
+                    className="rounded-full"
+                  />
+                )}
+                <button
+                  onClick={() => signOut({ callbackUrl: "/" })}
+                  className="text-sm uppercase hover:text-amber-300 transition-colors"
+                >
+                  Sign Out
+                </button>
+              </li>
+            ) : (
+              <li className="p-2 hover:scale-110 duration-200 cursor-pointer">
+                <button
+                  onClick={() => signIn("google")}
+                  className="uppercase text-sm hover:text-amber-300 transition-colors"
+                >
+                  Sign In
+                </button>
+              </li>
+            )}
           </ul>
         </div>
       </nav>

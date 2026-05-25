@@ -7,6 +7,9 @@ import { motion } from "framer-motion";
 import { Calendar, Users, ArrowRight, Minus, Plus } from "lucide-react";
 import DateRangePicker from "./DateRangePicker";
 
+import { useSession } from "next-auth/react";
+import { useLoginModal } from "../LoginModalProvider";
+
 /* ── helpers ────────────────────────────── */
 function formatDisplay(date) {
   if (!date) return null;
@@ -25,6 +28,9 @@ function fmtShort(date) {
 /* ── Hero ────────────────────────────────── */
 const Hero = () => {
   const router = useRouter();
+  const { data: session } = useSession();
+  const { openLoginModal } = useLoginModal();
+
   const [checkIn, setCheckIn] = useState(null);   // Date | null
   const [checkOut, setCheckOut] = useState(null); // Date | null
   const [guests, setGuests] = useState(2);
@@ -38,7 +44,13 @@ const Hero = () => {
     if (checkIn) params.set("from", checkIn.toISOString());
     if (checkOut) params.set("to", checkOut.toISOString());
     params.set("guests", String(guests));
-    router.push(`/book?${params.toString()}`);
+    const targetUrl = `/book?${params.toString()}`;
+
+    if (session) {
+      router.push(targetUrl);
+    } else {
+      openLoginModal(targetUrl);
+    }
   };
 
   /* Date label in the button */

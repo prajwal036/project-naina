@@ -12,8 +12,21 @@ const nextConfig = {
         hostname: "images.unsplash.com",
         port: "",
       },
+      {
+        // Supabase Storage CDN — covers all project subdomains
+        protocol: "https",
+        hostname: "*.supabase.co",
+        port: "",
+      },
+      {
+        // Google profile pictures (for session avatar)
+        protocol: "https",
+        hostname: "lh3.googleusercontent.com",
+        port: "",
+      },
     ],
   },
 };
 
 export default nextConfig;
+

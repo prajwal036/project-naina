@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import {
@@ -9,78 +9,24 @@ import {
   Minus,
   Plus,
   Check,
-  ChevronRight,
   MapPin,
-  Maximize,
+  Loader2,
+  AlertCircle,
+  ShieldCheck,
+  Ban,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import DateRangePicker from "./DateRangePicker";
+import {
+  loadRazorpayScript,
+  openRazorpayCheckout,
+} from "./RazorpayCheckout";
+import { useSession } from "next-auth/react";
+import { useLoginModal } from "../LoginModalProvider";
 
 /* ─────────────────────────────────────────────────────────
-   DATA
+   CONSTANTS
 ───────────────────────────────────────────────────────── */
-const COTTAGES = [
-  {
-    id: 1,
-    name: "Buttercup Tiny French",
-    desc: "Non-AC · 1 Queen Bed · Lake View",
-    image: "/img/img2.jpeg",
-    sleeps: 2,
-    size: "9 m²",
-    pricePerNight: 5027,
-    ac: false,
-  },
-  {
-    id: 2,
-    name: "Cherry Blossom Tiny French",
-    desc: "Non-AC · 1 Queen Bed · Lake View",
-    image: "/img/img3.jpeg",
-    sleeps: 2,
-    size: "9 m²",
-    pricePerNight: 5027,
-    ac: false,
-  },
-  {
-    id: 3,
-    name: "Green Dream Tiny French",
-    desc: "AC · 1 Queen Bed · Lake View",
-    image: "/img/img4.jpeg",
-    sleeps: 2,
-    size: "9 m²",
-    pricePerNight: 6507,
-    ac: true,
-  },
-  {
-    id: 4,
-    name: "Cotton Candy Tiny French",
-    desc: "AC · 1 Queen Bed · Lake View",
-    image: "/img/img5.jpeg",
-    sleeps: 2,
-    size: "9 m²",
-    pricePerNight: 6507,
-    ac: true,
-  },
-  {
-    id: 5,
-    name: "Blueberry Bliss Tiny French",
-    desc: "AC · 1 Queen Bed · Lake View",
-    image: "/img/img6.jpeg",
-    sleeps: 2,
-    size: "9 m²",
-    pricePerNight: 6507,
-    ac: true,
-  },
-  {
-    id: 6,
-    name: "Amber Glow Tiny French",
-    desc: "AC · 1 Queen Bed · Lake View (Premium)",
-    image: "/img/img7.jpeg",
-    sleeps: 2,
-    size: "9 m²",
-    pricePerNight: 6950,
-    ac: true,
-  },
-];
-
 const TAX_RATE = 0.18;
 
 /* ─────────────────────────────────────────────────────────
@@ -122,16 +68,23 @@ function formatCurrency(amount) {
 export default function BookingPageClient() {
   const searchParams = useSearchParams();
 
-  // Parse URL params
   const fromParam = searchParams.get("from") || "";
   const toParam = searchParams.get("to") || "";
   const guestsParam = parseInt(searchParams.get("guests") || "2", 10);
+  const cottageIdParam = searchParams.get("cottageId") || null;
 
-  // Form state
+  const { data: session, status } = useSession();
+  const { openLoginModal } = useLoginModal();
+
+  // ── State ─────────────────────────────────────────────
+  const [cottages, setCottages] = useState([]);
+  const [cottagesLoading, setCottagesLoading] = useState(true);
+  const [cottagesError, setCottagesError] = useState(null);
+
   const [checkIn, setCheckIn] = useState(fromParam);
   const [checkOut, setCheckOut] = useState(toParam);
   const [guests, setGuests] = useState(Math.max(1, Math.min(8, guestsParam)));
-  const [selectedCottage, setSelectedCottage] = useState(COTTAGES[0]);
+  const [selectedCottage, setSelectedCottage] = useState(null);
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -139,12 +92,141 @@ export default function BookingPageClient() {
     phone: "",
     requests: "",
   });
-  const [submitted, setSubmitted] = useState(false);
-  const [loading, setLoading] = useState(false);
 
-  // Derived
+  const [submitted, setSubmitted] = useState(false);
+  const [bookingId, setBookingId] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  // ── Availability ─────────────────────────────────────
+  const [unavailableCottageIds, setUnavailableCottageIds] = useState([]);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState(null);
+
+  // ── Prefill form from session ─────────────────────────
+  useEffect(() => {
+    if (session?.user) {
+      const fullName = session.user.name || "";
+      const parts = fullName.trim().split(" ");
+      const firstName = parts[0] || "";
+      const lastName = parts.slice(1).join(" ") || "";
+      setForm((f) => ({
+        ...f,
+        firstName: f.firstName || firstName,
+        lastName: f.lastName || lastName,
+        email: f.email || session.user.email || "",
+      }));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session]);
+
+  // ── Fetch cottages from API ────────────────────────────
+  useEffect(() => {
+    async function fetchCottages() {
+      try {
+        const res = await fetch("/api/cottages");
+        if (!res.ok) throw new Error("Failed to load cottages");
+        const json = await res.json();
+        const data = json.data || [];
+        setCottages(data);
+
+        // Pre-select the cottage from URL param, or fall back to first
+        if (cottageIdParam) {
+          const match = data.find((c) => c._id === cottageIdParam);
+          setSelectedCottage(match || data[0] || null);
+        } else {
+          setSelectedCottage(data[0] || null);
+        }
+      } catch (err) {
+        setCottagesError(err.message);
+      } finally {
+        setCottagesLoading(false);
+      }
+    }
+    fetchCottages();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Check availability whenever dates change ──────────
+  const checkAvailability = useCallback(async (from, to) => {
+    if (!from || !to) {
+      setUnavailableCottageIds([]);
+      setAvailabilityError(null);
+      return;
+    }
+    setAvailabilityLoading(true);
+    setAvailabilityError(null);
+    try {
+      const params = new URLSearchParams({ checkIn: from, checkOut: to });
+      const res = await fetch(`/api/cottages/availability?${params}`);
+      if (!res.ok) throw new Error("Could not check availability");
+      const json = await res.json();
+      const booked = json.bookedCottageIds || [];
+      setUnavailableCottageIds(booked);
+
+      // Deselect current cottage if it just became unavailable
+      setSelectedCottage((prev) => {
+        if (prev && booked.includes(String(prev._id))) return null;
+        return prev;
+      });
+    } catch (err) {
+      setAvailabilityError(err.message);
+    } finally {
+      setAvailabilityLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkAvailability(checkIn, checkOut);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkIn, checkOut]);
+
+  // ── Auth protection ──────────────────────────────────
+  if (status === "loading") {
+    return (
+      <div className="pt-40 pb-20 flex flex-col items-center justify-center gap-4 text-[#0F3433]">
+        <Loader2 size={36} className="animate-spin text-[#E67E22]" />
+        <p className="text-sm text-gray-400 uppercase tracking-widest">
+          Verifying session…
+        </p>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <div className="pt-40 pb-28 px-4 max-w-xl mx-auto text-center">
+        <motion.div
+          initial={{ scale: 0.95, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          className="bg-white rounded-[2.5rem] border border-[#E8E4DC] p-10 md:p-12 shadow-xl flex flex-col items-center gap-8"
+        >
+          <div className="w-16 h-16 bg-[#0F3433]/5 rounded-full flex items-center justify-center">
+            <ShieldCheck size={32} className="text-[#E67E22]" />
+          </div>
+          <div>
+            <h2 className="text-[#0F3433] text-3xl font-serif font-bold mb-3">
+              Authentication Required
+            </h2>
+            <p className="text-gray-500 text-sm leading-relaxed">
+              To proceed with booking your lakeside stay, please sign in. This ensures your reservation is securely linked to your account.
+            </p>
+          </div>
+          <button
+            onClick={() => openLoginModal(`/book?from=${checkIn}&to=${checkOut}&guests=${guests}`)}
+            className="w-full bg-[#E67E22] text-white py-4 rounded-xl font-bold uppercase tracking-widest text-xs hover:bg-[#D35400] transition-all transform hover:scale-[1.01] active:scale-[0.99] shadow-lg shadow-orange-500/10"
+          >
+            Sign in to continue
+          </button>
+        </motion.div>
+      </div>
+    );
+  }
+
+  // ── Derived values ────────────────────────────────────
   const nights = calcNights(checkIn, checkOut);
-  const subtotal = selectedCottage ? selectedCottage.pricePerNight * nights : 0;
+  const subtotal = selectedCottage ? selectedCottage.priceNum * nights : 0;
   const tax = subtotal * TAX_RATE;
   const total = subtotal + tax;
 
@@ -155,61 +237,152 @@ export default function BookingPageClient() {
       ? `${checkInDisplay} — ${checkOutDisplay}`
       : "Select dates";
 
-  // Handle form submit
-  const handleSubmit = (e) => {
+  // ── Payment handler ───────────────────────────────────
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log("--- Form Submission Attempt ---");
-    console.log("Nights:", nights);
-    console.log("Selected Cottage:", selectedCottage?.name);
-    
+    setPaymentError("");
     setLoading(true);
 
-    const message = `🏡 *New Booking Request*
-
-*Name:* ${form.firstName} ${form.lastName}
-*Email:* ${form.email}
-*Phone:* ${form.phone}
-*Cottage:* ${selectedCottage?.name}
-*Check-in:* ${formatDateFull(checkIn)}
-*Check-out:* ${formatDateFull(checkOut)}
-*Guests:* ${guests}
-*Nights:* ${nights}
-*Subtotal:* ₹${formatCurrency(subtotal)}
-*Taxes (18%):* ₹${formatCurrency(tax)}
-*Total Amount:* ₹${formatCurrency(total)}
-*Special Requests:* ${form.requests || "None"}
-
-_Please confirm availability and share payment details._`;
-
-    const encodedMessage = encodeURIComponent(message);
-    
-    // ✅ No '+', no spaces — just digits with country code
-    const managerPhone = "917017768036"; 
-    const whatsappUrl = `https://wa.me/${managerPhone}?text=${encodedMessage}`;
-    
-    console.log("whatsappUrl: ", whatsappUrl);
-
-    // Try to open WhatsApp immediately to avoid popup blockers
-    const waWindow = window.open(whatsappUrl, "_blank");
-    
-    if (!waWindow) {
-      console.warn("Popup blocked, trying fallback in timeout...");
-    }
-
-    setTimeout(() => {
-      setLoading(false);
-      setSubmitted(true);
-      // Fallback if blocked or if we want to ensure it opens
-      if (!waWindow) {
-        window.open(whatsappUrl, "_blank");
+    try {
+      // 1. Load Razorpay script
+      const scriptLoaded = await loadRazorpayScript();
+      if (!scriptLoaded) {
+        throw new Error(
+          "Razorpay could not be loaded. Check your internet connection."
+        );
       }
-    }, 1500);
+
+      // 2. Create order on server
+      const orderRes = await fetch("/api/payment/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: total,
+          cottageId: selectedCottage._id,
+          cottageName: selectedCottage.name,
+          checkIn,
+          checkOut,
+          guests,
+          guestDetails: form,
+        }),
+      });
+
+      const orderData = await orderRes.json();
+      if (!orderData.success) throw new Error(orderData.message);
+
+      // 3. Open Razorpay checkout
+      const paymentResponse = await openRazorpayCheckout({
+        key: orderData.key,
+        amount: orderData.amount,
+        currency: orderData.currency,
+        orderId: orderData.orderId,
+        description: `${selectedCottage.name} · ${nights} night${nights !== 1 ? "s" : ""}`,
+        prefill: {
+          name: `${form.firstName} ${form.lastName}`.trim(),
+          email: form.email,
+          contact: form.phone,
+        },
+      });
+
+      // 4. Verify payment on server + save booking
+      const verifyRes = await fetch("/api/payment/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...paymentResponse,
+          cottageId: selectedCottage._id,
+          checkIn,
+          checkOut,
+          nights,
+          guests,
+          price: total,
+          guestDetails: form,
+        }),
+      });
+
+      const verifyData = await verifyRes.json();
+      if (!verifyData.success) throw new Error(verifyData.message);
+
+      setBookingId(verifyData.bookingId);
+      setSubmitted(true);
+    } catch (err) {
+      // Payment was cancelled or failed — save declined record
+      if (
+        selectedCottage &&
+        err.message !== "Payment cancelled by user" &&
+        !err.message.includes("cancelled")
+      ) {
+        // Only show error for actual failures, not user-initiated cancellation
+        setPaymentError(err.message || "Payment failed. Please try again.");
+      } else if (err.message?.includes("cancelled")) {
+        setPaymentError("Payment was cancelled. You can try again.");
+      } else {
+        setPaymentError(err.message || "Something went wrong.");
+      }
+
+      // Save declined booking record in background (best-effort)
+      try {
+        await fetch("/api/payment/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            razorpay_order_id: "declined",
+            razorpay_payment_id: null,
+            razorpay_signature: "declined",
+            cottageId: selectedCottage?._id,
+            checkIn,
+            checkOut,
+            nights,
+            guests,
+            price: total,
+            guestDetails: form,
+          }),
+        });
+      } catch {
+        // Silently ignore — this is a best-effort audit record
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
+  // ── Success screen ────────────────────────────────────
   if (submitted) {
-    return <SuccessScreen cottage={selectedCottage} form={form} nights={nights} total={total} />;
+    return (
+      <SuccessScreen
+        cottage={selectedCottage}
+        form={form}
+        nights={nights}
+        total={total}
+        checkIn={checkIn}
+        checkOut={checkOut}
+        bookingId={bookingId}
+      />
+    );
   }
 
+  // ── Cottage loading states ────────────────────────────
+  if (cottagesLoading) {
+    return (
+      <div className="pt-40 pb-20 flex flex-col items-center justify-center gap-4 text-[#0F3433]">
+        <Loader2 size={36} className="animate-spin text-[#E67E22]" />
+        <p className="text-sm text-gray-400 uppercase tracking-widest">
+          Loading cottages…
+        </p>
+      </div>
+    );
+  }
+
+  if (cottagesError) {
+    return (
+      <div className="pt-40 pb-20 flex flex-col items-center justify-center gap-4 text-red-500">
+        <AlertCircle size={36} />
+        <p>{cottagesError}</p>
+      </div>
+    );
+  }
+
+  // ── Main render ───────────────────────────────────────
   return (
     <div className="pt-24 pb-20 px-4 md:px-8 max-w-7xl mx-auto">
       {/* Header */}
@@ -221,7 +394,7 @@ _Please confirm availability and share payment details._`;
           Book your stay
         </h1>
         <p className="text-gray-500 text-lg max-w-xl">
-          A few details and you&apos;re set. We&apos;ll confirm by Whatsapp within an hour.
+          A few details and you&apos;re set. Secure payment powered by Razorpay.
         </p>
       </div>
 
@@ -233,44 +406,33 @@ _Please confirm availability and share payment details._`;
           <StepCard number={1} title="Dates & guests">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               {/* Stay Dates */}
-              <div>
+              <div className="relative">
                 <label className="block text-sm font-semibold text-[#0F3433] mb-2">
                   Stay dates
                 </label>
-                <div className="relative border border-[#DDD9D2] rounded-xl bg-[#F9F7F4] px-4 py-3 flex items-center gap-3">
+                <div
+                  className="relative border border-[#DDD9D2] rounded-xl bg-[#F9F7F4] px-4 py-3 flex items-center gap-3 cursor-pointer hover:border-[#E67E22] transition-colors select-none"
+                  onClick={() => setPickerOpen((o) => !o)}
+                >
                   <Calendar size={18} className="text-[#E67E22] shrink-0" />
-                  <span className="text-[#0F3433] font-medium text-sm">
+                  <span className="text-[#0F3433] font-medium text-sm flex-1">
                     {datesLabel}
                   </span>
+                  {pickerOpen && (
+                    <span className="w-2 h-2 rounded-full bg-[#E67E22] animate-pulse shrink-0" />
+                  )}
                 </div>
-                <div className="grid grid-cols-2 gap-3 mt-3">
-                  <div>
-                    <label className="block text-xs text-gray-400 mb-1 uppercase tracking-wider font-semibold">
-                      Check-in
-                    </label>
-                    <input
-                      type="date"
-                      value={checkIn ? checkIn.slice(0, 10) : ""}
-                      onChange={(e) =>
-                        setCheckIn(e.target.value ? new Date(e.target.value).toISOString() : "")
-                      }
-                      className="w-full border border-[#DDD9D2] rounded-lg px-3 py-2 text-sm text-[#0F3433] bg-white focus:outline-none focus:ring-2 focus:ring-[#E67E22]/30 focus:border-[#E67E22] transition-all"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-400 mb-1 uppercase tracking-wider font-semibold">
-                      Check-out
-                    </label>
-                    <input
-                      type="date"
-                      value={checkOut ? checkOut.slice(0, 10) : ""}
-                      onChange={(e) =>
-                        setCheckOut(e.target.value ? new Date(e.target.value).toISOString() : "")
-                      }
-                      className="w-full border border-[#DDD9D2] rounded-lg px-3 py-2 text-sm text-[#0F3433] bg-white focus:outline-none focus:ring-2 focus:ring-[#E67E22]/30 focus:border-[#E67E22] transition-all"
-                    />
-                  </div>
-                </div>
+
+                <DateRangePicker
+                  open={pickerOpen}
+                  startDate={checkIn ? new Date(checkIn) : null}
+                  endDate={checkOut ? new Date(checkOut) : null}
+                  onChange={({ start, end }) => {
+                    setCheckIn(start ? start.toISOString() : "");
+                    setCheckOut(end ? end.toISOString() : "");
+                  }}
+                  onClose={() => setPickerOpen(false)}
+                />
               </div>
 
               {/* Guests */}
@@ -298,22 +460,62 @@ _Please confirm availability and share payment details._`;
                     <Plus size={14} />
                   </button>
                 </div>
-                <p className="text-xs text-gray-400 mt-2">Max 8 guests per booking</p>
+                <p className="text-xs text-gray-400 mt-2">
+                  Max 8 guests per booking
+                </p>
               </div>
             </div>
           </StepCard>
 
           {/* Step 2 – Choose cottage */}
           <StepCard number={2} title="Choose your cottage">
+            {/* Date-selection prompt */}
+            {(!checkIn || !checkOut) && (
+              <div className="flex items-center gap-3 mb-5 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl">
+                <Calendar size={16} className="text-amber-500 shrink-0" />
+                <p className="text-amber-700 text-sm">
+                  Select your stay dates above to see available cottages.
+                </p>
+              </div>
+            )}
+
+            {/* Availability loading */}
+            {availabilityLoading && (
+              <div className="flex items-center gap-2 mb-5 text-sm text-gray-400">
+                <Loader2 size={14} className="animate-spin text-[#E67E22]" />
+                Checking availability…
+              </div>
+            )}
+
+            {/* Availability error */}
+            {availabilityError && (
+              <div className="flex items-center gap-2 mb-5 text-sm text-red-500">
+                <AlertCircle size={14} />
+                {availabilityError}
+              </div>
+            )}
+
+            {/* Available count badge */}
+            {checkIn && checkOut && !availabilityLoading && (
+              <p className="text-xs text-gray-400 mb-4 uppercase tracking-widest">
+                {cottages.length - unavailableCottageIds.length} of {cottages.length} cottages available
+              </p>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-              {COTTAGES.map((c) => (
-                <CottageCard
-                  key={c.id}
-                  cottage={c}
-                  selected={selectedCottage?.id === c.id}
-                  onSelect={() => setSelectedCottage(c)}
-                />
-              ))}
+              {cottages.map((c) => {
+                const isUnavailable =
+                  checkIn && checkOut && unavailableCottageIds.includes(String(c._id));
+                return (
+                  <CottageCard
+                    key={c._id}
+                    cottage={c}
+                    selected={selectedCottage?._id === c._id}
+                    onSelect={() => !isUnavailable && setSelectedCottage(c)}
+                    unavailable={isUnavailable}
+                  />
+                );
+              })}
             </div>
           </StepCard>
 
@@ -352,6 +554,7 @@ _Please confirm availability and share payment details._`;
                 placeholder="+91 98000 00000"
                 value={form.phone}
                 onChange={(v) => setForm((f) => ({ ...f, phone: v }))}
+                required
               />
               <div>
                 <label className="block text-sm font-semibold text-[#0F3433] mb-2">
@@ -369,23 +572,47 @@ _Please confirm availability and share payment details._`;
                 />
               </div>
 
+              {/* Payment error */}
+              <AnimatePresence>
+                {paymentError && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-4 py-3"
+                  >
+                    <AlertCircle
+                      size={18}
+                      className="text-red-500 shrink-0 mt-0.5"
+                    />
+                    <p className="text-red-600 text-sm">{paymentError}</p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
               <button
                 type="submit"
                 disabled={loading || nights === 0 || !selectedCottage}
                 className="w-full bg-[#E67E22] text-white py-5 rounded-2xl font-bold uppercase tracking-widest text-sm hover:bg-[#D35400] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3 shadow-lg shadow-orange-500/20 hover:shadow-orange-500/30 hover:scale-[1.01] active:scale-[0.99]"
               >
                 {loading ? (
-                  <span className="animate-pulse">Processing…</span>
+                  <>
+                    <Loader2 size={18} className="animate-spin" />
+                    Processing…
+                  </>
                 ) : (
                   <>
-                    Reserve ·{" "}
+                    Pay & Reserve ·{" "}
                     {total > 0 ? `₹${formatCurrency(total)}` : "Select dates"}
                   </>
                 )}
               </button>
-              <p className="text-center text-xs text-gray-400">
-                No charge yet — we&apos;ll confirm by Whatsapp and send a secure payment link.
-              </p>
+
+              {/* Trust badges */}
+              <div className="flex items-center justify-center gap-2 text-xs text-gray-400">
+                <ShieldCheck size={14} className="text-[#0F3433]" />
+                Secure payment via Razorpay · 256-bit SSL encrypted
+              </div>
             </form>
           </StepCard>
         </div>
@@ -403,7 +630,6 @@ _Please confirm availability and share payment details._`;
               tax={tax}
               total={total}
               onChangeCottage={() => {
-                // scroll to step 2
                 document
                   .getElementById("booking-step-2")
                   ?.scrollIntoView({ behavior: "smooth" });
@@ -436,20 +662,23 @@ function StepCard({ number, title, children }) {
   );
 }
 
-function CottageCard({ cottage, selected, onSelect }) {
+function CottageCard({ cottage, selected, onSelect, unavailable }) {
   return (
     <button
       type="button"
       onClick={onSelect}
+      disabled={unavailable}
+      title={unavailable ? "Not available for selected dates" : undefined}
       className={`relative text-left rounded-2xl overflow-hidden border-2 transition-all duration-300 group ${
-        selected
+        unavailable
+          ? "border-transparent opacity-50 cursor-not-allowed"
+          : selected
           ? "border-[#E67E22] shadow-lg shadow-orange-500/15"
           : "border-transparent hover:border-[#DDD9D2] hover:shadow-md"
       }`}
     >
-      {/* Selected badge */}
       <AnimatePresence>
-        {selected && (
+        {selected && !unavailable && (
           <motion.div
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
@@ -459,28 +688,43 @@ function CottageCard({ cottage, selected, onSelect }) {
             <Check size={14} className="text-white" />
           </motion.div>
         )}
+        {unavailable && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute top-3 right-3 z-10 w-7 h-7 bg-gray-500 rounded-full flex items-center justify-center shadow-md"
+          >
+            <Ban size={13} className="text-white" />
+          </motion.div>
+        )}
       </AnimatePresence>
 
-      {/* Image */}
       <div className="relative h-44 overflow-hidden">
         <Image
-          src={cottage.image}
+          src={cottage.images?.[0] || "/img/img2.jpeg"}
           alt={cottage.name}
           fill
-          className="object-cover group-hover:scale-105 transition-transform duration-700"
+          className={`object-cover transition-transform duration-700 ${
+            unavailable ? "grayscale" : "group-hover:scale-105"
+          }`}
         />
-        {selected && (
-          <div className="absolute inset-0 bg-[#E67E22]/10" />
+        {selected && !unavailable && <div className="absolute inset-0 bg-[#E67E22]/10" />}
+        {unavailable && (
+          <div className="absolute inset-0 bg-gray-900/30 flex items-end justify-center pb-3">
+            <span className="bg-gray-900/70 text-white text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full">
+              Unavailable
+            </span>
+          </div>
         )}
       </div>
 
-      {/* Info */}
       <div className="p-4 bg-white">
         <h3 className="text-[#0F3433] font-bold text-sm leading-snug mb-1">
           {cottage.name}
         </h3>
         <p className="text-gray-400 text-xs">
-          Sleeps {cottage.sleeps} · ₹{formatCurrency(cottage.pricePerNight)}/night
+          Sleeps {cottage.sleeps} · ₹{formatCurrency(cottage.priceNum)}/night
         </p>
       </div>
     </button>
@@ -527,11 +771,10 @@ function BookingSummary({
       transition={{ duration: 0.6, delay: 0.2 }}
       className="bg-white rounded-3xl border border-[#E8E4DC] overflow-hidden shadow-xl shadow-stone-200/60"
     >
-      {/* Cottage image */}
       {cottage && (
         <div className="relative h-52">
           <Image
-            src={cottage.image}
+            src={cottage.images?.[0] || "/img/img2.jpeg"}
             alt={cottage.name}
             fill
             className="object-cover"
@@ -541,17 +784,17 @@ function BookingSummary({
       )}
 
       <div className="p-6">
-        {/* Cottage name */}
         {cottage && (
           <div className="mb-6">
             <h3 className="text-[#0F3433] text-xl font-serif font-bold">
               {cottage.name}
             </h3>
-            <p className="text-gray-400 text-sm mt-1">{cottage.desc}</p>
+            <p className="text-gray-400 text-sm mt-1">
+              {cottage.ac ? "AC" : "Non-AC"} · {cottage.beds} · Lake View
+            </p>
           </div>
         )}
 
-        {/* Details */}
         <div className="flex flex-col gap-4 mb-6 border-b border-[#E8E4DC] pb-6">
           <SummaryRow
             label="Dates"
@@ -565,11 +808,10 @@ function BookingSummary({
           <SummaryRow label="Nights" value={nights || "—"} />
         </div>
 
-        {/* Pricing */}
         {nights > 0 && cottage && (
           <div className="flex flex-col gap-3 mb-6">
             <SummaryRow
-              label={`₹${formatCurrency(cottage.pricePerNight)} × ${nights}`}
+              label={`₹${formatCurrency(cottage.priceNum)} × ${nights}`}
               value={`₹${formatCurrency(subtotal)}`}
             />
             <SummaryRow
@@ -585,11 +827,19 @@ function BookingSummary({
           </div>
         )}
 
-        {/* Change cottage */}
+        {/* Razorpay badge */}
+        <div className="flex items-center gap-2 py-3 px-4 bg-[#F9F7F4] rounded-xl mb-4">
+          <ShieldCheck size={16} className="text-[#0F3433]" />
+          <p className="text-xs text-gray-500">
+            Payments secured by{" "}
+            <span className="font-bold text-[#0F3433]">Razorpay</span>
+          </p>
+        </div>
+
         <button
           type="button"
           onClick={onChangeCottage}
-          className="text-xs text-gray-400 hover:text-[#E67E22] transition-colors font-medium underline underline-offset-2 mt-2"
+          className="text-xs text-gray-400 hover:text-[#E67E22] transition-colors font-medium underline underline-offset-2"
         >
           Change cottage
         </button>
@@ -607,7 +857,7 @@ function SummaryRow({ label, value }) {
   );
 }
 
-function SuccessScreen({ cottage, form, nights, total }) {
+function SuccessScreen({ cottage, form, nights, total, checkIn, checkOut, bookingId }) {
   return (
     <div className="pt-32 pb-20 px-4 max-w-2xl mx-auto text-center">
       <motion.div
@@ -621,31 +871,61 @@ function SuccessScreen({ cottage, form, nights, total }) {
         </div>
         <div>
           <span className="text-[#E67E22] text-xs font-bold uppercase tracking-[0.3em] block mb-3">
-            Request received
+            Payment confirmed
           </span>
           <h1 className="text-[#0F3433] text-4xl md:text-5xl font-serif font-bold mb-4">
-            You&apos;re almost in!
+            You&apos;re booked!
           </h1>
           <p className="text-gray-500 text-lg leading-relaxed max-w-md mx-auto">
-            We&apos;ve received your request for{" "}
-            <strong className="text-[#0F3433]">{cottage?.name}</strong> —{" "}
-            {nights} night{nights !== 1 ? "s" : ""} for ₹
-            {formatCurrency(total)}. We&apos;ll confirm by Whatsapp and send a secure
-            payment link shortly.
+            Your stay at{" "}
+            <strong className="text-[#0F3433]">{cottage?.name}</strong> has
+            been confirmed — {nights} night{nights !== 1 ? "s" : ""} for ₹
+            {formatCurrency(total)}.
           </p>
         </div>
+
         <div className="bg-white rounded-3xl border border-[#E8E4DC] p-8 w-full max-w-md text-left shadow-lg">
           <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-4">
-            Booking summary
+            Booking confirmation
           </p>
           <div className="flex flex-col gap-3">
-            <SummaryRow label="Name" value={`${form.firstName} ${form.lastName}`} />
+            <SummaryRow
+              label="Name"
+              value={`${form.firstName} ${form.lastName}`}
+            />
             <SummaryRow label="Email" value={form.email} />
             <SummaryRow label="Cottage" value={cottage?.name} />
-            <SummaryRow label="Duration" value={`${nights} night${nights !== 1 ? "s" : ""}`} />
-            <SummaryRow label="Total" value={`₹${formatCurrency(total)}`} />
+            <SummaryRow
+              label="Check-in"
+              value={formatDateFull(checkIn) || "—"}
+            />
+            <SummaryRow
+              label="Check-out"
+              value={formatDateFull(checkOut) || "—"}
+            />
+            <SummaryRow
+              label="Duration"
+              value={`${nights} night${nights !== 1 ? "s" : ""}`}
+            />
+            <SummaryRow label="Total paid" value={`₹${formatCurrency(total)}`} />
+            {bookingId && (
+              <SummaryRow
+                label="Booking ID"
+                value={
+                  <span className="font-mono text-xs text-gray-500">
+                    {String(bookingId).slice(-8).toUpperCase()}
+                  </span>
+                }
+              />
+            )}
           </div>
         </div>
+
+        <div className="flex items-center gap-2 text-xs text-gray-400">
+          <MapPin size={14} className="text-[#E67E22]" />
+          Lakeside Road, Pawna Lake, Lonavala, Maharashtra
+        </div>
+
         <a
           href="/"
           className="bg-[#0F3433] text-white px-10 py-4 rounded-full font-bold uppercase tracking-widest text-sm hover:bg-[#1a4a49] transition-all hover:scale-105 active:scale-95"

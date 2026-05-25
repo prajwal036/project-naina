@@ -1,11 +1,9 @@
-import { Playfair } from "next/font/google";
 import { Montserrat } from "next/font/google";
 import "./globals.css";
-import Navbar from "../components/Navbar";
-import Footer from "../components/Footer";
-import HeaderMobile from "../components/header-mobile";
+import AuthProvider from "../components/AuthProvider";
+import LoginModalProvider from "../components/LoginModalProvider";
 
-const playfair = Montserrat({ subsets: ["latin"] });
+const montserrat = Montserrat({ subsets: ["latin"] });
 
 export const metadata = {
   title: "D'Naina's dreamland & Baarish Restaurant",
@@ -16,11 +14,12 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className="!scroll-smooth" suppressHydrationWarning>
-      <body className={`relative w-full ${playfair.className}`}>
-        {/* <Navbar /> */}
-        {/* <HeaderMobile /> */}
-        {children}
-        {/* <Footer /> */}
+      <body className={`relative w-full ${montserrat.className}`}>
+        <AuthProvider>
+          <LoginModalProvider>
+            {children}
+          </LoginModalProvider>
+        </AuthProvider>
       </body>
     </html>
   );

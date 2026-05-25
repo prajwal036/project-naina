@@ -1,6 +1,7 @@
 import React from "react";
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
+import Link from "next/link";
 
 const Restaurant = () => {
   return (
@@ -38,13 +39,13 @@ const Restaurant = () => {
             </p>
             
             <div className="flex flex-col sm:flex-row gap-6">
-              <button className="bg-[#0F3433] text-white px-8 py-4 rounded-full font-bold uppercase tracking-widest hover:bg-[#154645] transition-all flex items-center justify-center gap-2 group">
+              {/* <button className="bg-[#0F3433] text-white px-8 py-4 rounded-full font-bold uppercase tracking-widest hover:bg-[#154645] transition-all flex items-center justify-center gap-2 group">
                 Explore the menu
                 <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
-              </button>
-              <button className="border-2 border-[#0F3433]/20 text-[#0F3433] px-8 py-4 rounded-full font-bold uppercase tracking-widest hover:border-[#0F3433] transition-all flex items-center justify-center gap-2">
+              </button> */}
+              <Link href="tel:+919892100098" target="_blank" className="bg-[#0F3433] text-white px-8 py-4 rounded-full font-bold uppercase tracking-widest hover:bg-[#154645] transition-all flex items-center justify-center gap-2 group">
                 Book a table
-              </button>
+              </Link>
             </div>
           </div>
         </div>

@@ -1,65 +1,52 @@
-import React from "react";
+"use client";
+
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Users, Maximize, ArrowRight, Wind } from "lucide-react";
+import { Users, Maximize, ArrowRight, Wind, Loader2 } from "lucide-react";
 
 const Cottages = () => {
-  const cottages = [
-    {
-      name: "Buttercup Tiny French",
-      image: "/img/img2.jpeg",
-      desc: "A sunny, non-AC hideaway with queen bed and lake views.",
-      sleeps: 2,
-      size: "9 m²",
-      price: "5,027",
-      ac: false,
-    },
-    {
-      name: "Cherry Blossom Tiny French",
-      image: "/img/img3.jpeg",
-      desc: "Charming non-AC cottage with in-room dining and mineral water.",
-      sleeps: 2,
-      size: "9 m²",
-      price: "5,027",
-      ac: false,
-    },
-    {
-      name: "Green Dream Tiny French",
-      image: "/img/img4.jpeg",
-      desc: "Air-conditioned comfort with lake views and laundry service.",
-      sleeps: 2,
-      size: "9 m²",
-      price: "6,507",
-      ac: true,
-    },
-    {
-      name: "Cotton Candy Tiny French",
-      image: "/img/img5.jpeg",
-      desc: "A pastel-hued AC cottage with housekeeping and in-room dining.",
-      sleeps: 2,
-      size: "9 m²",
-      price: "6,507",
-      ac: true,
-    },
-    {
-      name: "Blueberry Bliss Tiny French",
-      image: "/img/img6.jpeg",
-      desc: "Cool AC retreat with queen bed and a dreamy lake-facing balcony.",
-      sleeps: 2,
-      size: "9 m²",
-      price: "6,507",
-      ac: true,
-    },
-    {
-      name: "Amber Glow Tiny French",
-      image: "/img/img7.jpeg",
-      desc: "Premium AC cottage with warm amber tones, mineral water, and a sofa.",
-      sleeps: 2,
-      size: "9 m²",
-      price: "6,950",
-      ac: true,
-    },
-  ];
+  const [cottages, setCottages] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    async function fetchCottages() {
+      try {
+        const res = await fetch("/api/cottages");
+        if (!res.ok) throw new Error("Failed to fetch cottages");
+        const json = await res.json();
+        if (json.success && Array.isArray(json.data)) {
+          setCottages(json.data);
+        } else {
+          throw new Error("Invalid response format");
+        }
+      } catch (err) {
+        console.error("Error fetching cottages:", err);
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchCottages();
+  }, []);
+
+  if (loading) {
+    return (
+      <section id="cottages" className="py-24 bg-white">
+        <div className="container mx-auto px-6 text-center py-20 flex flex-col items-center justify-center gap-4 text-[#0F3433]">
+          <Loader2 size={36} className="animate-spin text-[#E67E22]" />
+          <p className="text-sm text-gray-400 uppercase tracking-widest">
+            Loading cottages…
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  if (error || cottages.length === 0) {
+    return null; // Fallback to not rendering if there's an error or no cottages are found
+  }
 
   return (
     <section id="cottages" className="py-24 bg-white">
@@ -83,12 +70,12 @@ const Cottages = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
-          {cottages.map((cottage, idx) => (
-            <div key={idx} className="group flex flex-col bg-[#F9F6F1] rounded-[2.5rem] overflow-hidden hover:shadow-2xl hover:shadow-green-900/10 transition-all duration-700">
+          {cottages.map((cottage) => (
+            <div key={cottage._id || cottage.name} className="group flex flex-col bg-[#F9F6F1] rounded-[2.5rem] overflow-hidden hover:shadow-2xl hover:shadow-green-900/10 transition-all duration-700">
               {/* Image Container */}
               <div className="relative h-64 overflow-hidden">
                 <Image
-                  src={cottage.image}
+                  src={cottage.images?.[0] || cottage.image || "/img/img2.jpeg"}
                   alt={cottage.name}
                   fill
                   className="object-cover group-hover:scale-110 transition-transform duration-1000"
@@ -110,7 +97,7 @@ const Cottages = () => {
               <div className="p-6 flex flex-col flex-1">
                 <h3 className="text-[#0F3433] text-xl font-serif font-bold mb-2">{cottage.name}</h3>
                 <p className="text-gray-500 text-sm mb-5 leading-relaxed">
-                  {cottage.desc}
+                  {cottage.description || cottage.desc}
                 </p>
                 
                 <div className="mt-auto flex items-center gap-4 pt-4 border-t border-gray-200">

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -22,157 +22,30 @@ import {
   Star,
   Bed,
   ArrowLeft,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 import Navbar from "../../components/lac-maison/Navbar";
 import Footer from "../../components/lac-maison/Footer";
 
-// ── data ────────────────────────────────────────────────────────────────────
-const cottages = [
-  {
-    id: 1,
-    name: "Buttercup Tiny French",
-    tagline: "A sunny non-AC hideaway with lake views.",
-    description:
-      "Wake up to the gentle shimmer of Pawna Lake from this cosy Buttercup cottage. A cheerful non-AC retreat featuring a queen bed, private bathroom, housekeeping, and lakeside serenity — perfect for a budget-friendly escape into nature.",
-    price: "5,027",
-    priceNum: 5027,
-    sleeps: 2,
-    size: "9 m²",
-    beds: "1 Queen Bed",
-    ac: false,
-    images: ["/img/img2.jpeg", "/img/img5.jpeg", "/img/img8.jpeg"],
-    amenities: ["Lake View", "Room Service", "Housekeeping", "Parking", "Free Wi-Fi", "Laundry"],
-    amenityIcons: [MapPin, Coffee, Star, Car, Wifi, Bath],
-    highlights: [
-      "Stunning Pawna Lake views",
-      "1 Queen bed with fresh linens",
-      "Daily housekeeping",
-      "Free onsite parking",
-    ],
-    tag: "Best Value",
-    tagColor: "bg-amber-600",
-  },
-  {
-    id: 2,
-    name: "Cherry Blossom Tiny French",
-    tagline: "Charming non-AC cottage with in-room dining.",
-    description:
-      "The Cherry Blossom cottage blends rustic French charm with lake-facing tranquillity. A non-AC unit offering in-room dining, complimentary mineral water, and daily housekeeping — ideal for those who love the breeze over the air conditioning.",
-    price: "5,027",
-    priceNum: 5027,
-    sleeps: 2,
-    size: "9 m²",
-    beds: "1 Queen Bed",
-    ac: false,
-    images: ["/img/img3.jpeg", "/img/img6.jpeg", "/img/img9.jpeg"],
-    amenities: ["Lake View", "In-room Dining", "Mineral Water", "Housekeeping", "Parking", "Free Wi-Fi"],
-    amenityIcons: [MapPin, Coffee, Bath, Star, Car, Wifi],
-    highlights: [
-      "Lake-facing cottage",
-      "In-room dining service",
-      "Complimentary mineral water",
-      "Daily housekeeping",
-    ],
-    tag: "Fan Favourite",
-    tagColor: "bg-rose-500",
-  },
-  {
-    id: 3,
-    name: "Green Dream Tiny French",
-    tagline: "Air-conditioned comfort meets lakeview bliss.",
-    description:
-      "Step into the Green Dream — a cool, air-conditioned haven with Pawna Lake framed through your window. This AC cottage includes laundry service, a private bathroom, and all the comfort you need for a refreshing retreat.",
-    price: "6,507",
-    priceNum: 6507,
-    sleeps: 2,
-    size: "9 m²",
-    beds: "1 Queen Bed",
-    ac: true,
-    images: ["/img/img4.jpeg", "/img/img7.jpeg", "/img/img10.jpeg"],
-    amenities: ["Lake View", "Air Conditioning", "Laundry", "Parking", "Free Wi-Fi", "Housekeeping"],
-    amenityIcons: [MapPin, Wind, Bath, Car, Wifi, Star],
-    highlights: [
-      "Room-controlled air conditioning",
-      "Private bathroom with geyser",
-      "Laundry service available",
-      "Scenic Pawna Lake views",
-    ],
-    tag: "AC Comfort",
-    tagColor: "bg-[#0F3433]",
-  },
-  {
-    id: 4,
-    name: "Cotton Candy Tiny French",
-    tagline: "Pastel-hued AC cottage with in-room dining.",
-    description:
-      "Light, airy, and utterly delightful — the Cotton Candy cottage brings together soft pastel interiors with the cool comfort of air conditioning. Enjoy in-room dining and daily housekeeping while Pawna Lake sparkles outside your window.",
-    price: "6,507",
-    priceNum: 6507,
-    sleeps: 2,
-    size: "9 m²",
-    beds: "1 Queen Bed",
-    ac: true,
-    images: ["/img/img5.jpeg", "/img/img11.jpeg", "/img/img2.jpeg"],
-    amenities: ["Lake View", "Air Conditioning", "In-room Dining", "Housekeeping", "Parking", "Free Wi-Fi"],
-    amenityIcons: [MapPin, Wind, Coffee, Star, Car, Wifi],
-    highlights: [
-      "Room-controlled AC",
-      "In-room dining service",
-      "Daily housekeeping",
-      "Lakeside setting",
-    ],
-    tag: "Most Popular",
-    tagColor: "bg-[#E67E22]",
-  },
-  {
-    id: 5,
-    name: "Blueberry Bliss Tiny French",
-    tagline: "Cool AC retreat with a lake-facing balcony.",
-    description:
-      "Sink into the Blueberry Bliss — a breezy AC cottage where cool interiors meet breathtaking lake panoramas. A queen bed, private bathroom, and a serene balcony overlooking Pawna Lake make this cottage a guest favourite.",
-    price: "6,507",
-    priceNum: 6507,
-    sleeps: 2,
-    size: "9 m²",
-    beds: "1 Queen Bed",
-    ac: true,
-    images: ["/img/img6.jpeg", "/img/img12.jpeg", "/img/img3.jpeg"],
-    amenities: ["Lake View", "Air Conditioning", "Private Balcony", "Housekeeping", "Parking", "Free Wi-Fi"],
-    amenityIcons: [MapPin, Wind, Star, Bath, Car, Wifi],
-    highlights: [
-      "Private lake-facing balcony",
-      "Room-controlled air conditioning",
-      "Queen bed with premium linens",
-      "Spectacular Pawna views",
-    ],
-    tag: "Lake Balcony",
-    tagColor: "bg-blue-700",
-  },
-  {
-    id: 6,
-    name: "Amber Glow Tiny French",
-    tagline: "Premium AC cottage with warm amber interiors.",
-    description:
-      "The Amber Glow is our most premium offering — a warm, AC-cooled sanctuary adorned with amber tones and natural textures. It features a queen bed, a sofa in select units, complimentary mineral water, and the finest lakeside views at the property.",
-    price: "6,950",
-    priceNum: 6950,
-    sleeps: 2,
-    size: "9 m²",
-    beds: "1 Queen Bed",
-    ac: true,
-    images: ["/img/img7.jpeg", "/img/img13.jpeg", "/img/img4.jpeg"],
-    amenities: ["Lake View", "Air Conditioning", "Sofa Lounge", "Mineral Water", "Parking", "Free Wi-Fi"],
-    amenityIcons: [MapPin, Wind, Star, Bath, Car, Wifi],
-    highlights: [
-      "Premium amber-toned interiors",
-      "Sofa lounge (select units)",
-      "Complimentary mineral water",
-      "Best-in-property lake views",
-    ],
-    tag: "Premium",
-    tagColor: "bg-amber-700",
-  },
-];
+// ── Icon mapping (amenity label → Lucide icon) ──────────────────────────────
+const AMENITY_ICON_MAP = {
+  "Lake View": MapPin,
+  "Room Service": Coffee,
+  "Housekeeping": Star,
+  "Parking": Car,
+  "Free Wi-Fi": Wifi,
+  "Laundry": Bath,
+  "In-room Dining": Coffee,
+  "Mineral Water": Bath,
+  "Air Conditioning": Wind,
+  "Private Balcony": Star,
+  "Sofa Lounge": Star,
+};
+
+function getAmenityIcon(label) {
+  return AMENITY_ICON_MAP[label] || Star;
+}
 
 // ── CottageImageCarousel ────────────────────────────────────────────────────
 function CottageImageCarousel({ images, name }) {
@@ -234,6 +107,26 @@ function CottageImageCarousel({ images, name }) {
 
 // ── Page ────────────────────────────────────────────────────────────────────
 export default function CottagesPage() {
+  const [cottages, setCottages] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    async function fetchCottages() {
+      try {
+        const res = await fetch("/api/cottages");
+        if (!res.ok) throw new Error("Failed to load cottages");
+        const json = await res.json();
+        setCottages(json.data || []);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchCottages();
+  }, []);
+
   return (
     <main className="min-h-screen bg-[#F9F6F1]">
       <Navbar />
@@ -307,11 +200,28 @@ export default function CottagesPage() {
       {/* ── Cottages Listing ── */}
       <section className="py-20 md:py-28">
         <div className="container mx-auto px-6">
-          {cottages.map((cottage, idx) => {
+          {/* Loading state */}
+          {loading && (
+            <div className="flex flex-col items-center justify-center py-32 gap-4 text-[#0F3433]">
+              <Loader2 size={36} className="animate-spin text-[#E67E22]" />
+              <p className="text-sm text-gray-400 uppercase tracking-widest">Loading cottages…</p>
+            </div>
+          )}
+
+          {/* Error state */}
+          {!loading && error && (
+            <div className="flex flex-col items-center justify-center py-32 gap-4 text-red-500">
+              <AlertCircle size={36} />
+              <p>{error}</p>
+            </div>
+          )}
+
+          {/* Cottage cards */}
+          {!loading && !error && cottages.map((cottage, idx) => {
             const isEven = idx % 2 === 0;
             return (
               <motion.div
-                key={cottage.id}
+                key={cottage._id}
                 initial={{ opacity: 0, y: 50 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-80px" }}
@@ -325,16 +235,18 @@ export default function CottagesPage() {
                   <CottageImageCarousel images={cottage.images} name={cottage.name} />
 
                   {/* Tag badge */}
-                  <div
-                    className={`absolute top-6 left-6 z-10 ${cottage.tagColor} text-white text-[10px] uppercase tracking-widest font-bold px-4 py-1.5 rounded-full shadow-lg`}
-                  >
-                    {cottage.tag}
-                  </div>
+                  {cottage.tag && (
+                    <div
+                      className={`absolute top-6 left-6 z-10 ${cottage.tagColor || "bg-[#0F3433]"} text-white text-[10px] uppercase tracking-widest font-bold px-4 py-1.5 rounded-full shadow-lg`}
+                    >
+                      {cottage.tag}
+                    </div>
+                  )}
 
                   {/* Price badge */}
                   <div className="absolute bottom-6 right-6 z-10 bg-white/90 backdrop-blur-md px-5 py-3 rounded-2xl shadow-xl">
                     <p className="text-[#0F3433] font-bold text-lg leading-none">
-                      ₹{cottage.price}
+                      ₹{cottage.price || new Intl.NumberFormat("en-IN").format(cottage.priceNum)}
                     </p>
                     <p className="text-gray-400 text-[10px] uppercase tracking-wider mt-1">
                       per night
@@ -385,45 +297,49 @@ export default function CottagesPage() {
                     </div>
 
                     {/* Highlights */}
-                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 gap-x-4 mb-8">
-                      {cottage.highlights.map((h, i) => (
-                        <li key={i} className="flex items-center gap-2 text-gray-600 text-sm">
-                          <span className="w-5 h-5 bg-[#E67E22]/10 rounded-full flex items-center justify-center shrink-0">
-                            <Check size={12} className="text-[#E67E22]" />
-                          </span>
-                          {h}
-                        </li>
-                      ))}
-                    </ul>
+                    {cottage.highlights?.length > 0 && (
+                      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 gap-x-4 mb-8">
+                        {cottage.highlights.map((h, i) => (
+                          <li key={i} className="flex items-center gap-2 text-gray-600 text-sm">
+                            <span className="w-5 h-5 bg-[#E67E22]/10 rounded-full flex items-center justify-center shrink-0">
+                              <Check size={12} className="text-[#E67E22]" />
+                            </span>
+                            {h}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
 
                     {/* Amenity icons */}
-                    <div className="flex flex-wrap gap-3 mb-8">
-                      {cottage.amenities.map((label, i) => {
-                        const Icon = cottage.amenityIcons[i];
-                        return (
-                          <div
-                            key={i}
-                            title={label}
-                            className="flex items-center gap-2 bg-white rounded-xl px-3 py-2 shadow-sm text-[#0F3433] text-xs font-medium border border-gray-100"
-                          >
-                            <Icon size={14} className="text-[#E67E22]" />
-                            {label}
-                          </div>
-                        );
-                      })}
-                    </div>
+                    {cottage.amenities?.length > 0 && (
+                      <div className="flex flex-wrap gap-3 mb-8">
+                        {cottage.amenities.map((label, i) => {
+                          const Icon = getAmenityIcon(label);
+                          return (
+                            <div
+                              key={i}
+                              title={label}
+                              className="flex items-center gap-2 bg-white rounded-xl px-3 py-2 shadow-sm text-[#0F3433] text-xs font-medium border border-gray-100"
+                            >
+                              <Icon size={14} className="text-[#E67E22]" />
+                              {label}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     {/* CTA */}
                     <div className="flex flex-wrap gap-4">
                       <Link
-                        href="#booking"
+                        href={`/book?cottageId=${cottage._id}`}
                         className="bg-[#E67E22] text-white px-8 py-4 rounded-full font-bold uppercase tracking-widest text-xs hover:bg-[#D35400] transition-all transform hover:scale-105 active:scale-95 shadow-lg shadow-orange-500/20 flex items-center gap-2 group"
                       >
                         Book This Cottage
                         <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
                       </Link>
                       <Link
-                        href="#booking"
+                        href={`/book?cottageId=${cottage._id}`}
                         className="border-2 border-[#0F3433] text-[#0F3433] px-8 py-4 rounded-full font-bold uppercase tracking-widest text-xs hover:bg-[#0F3433] hover:text-white transition-all"
                       >
                         Check Availability
@@ -533,7 +449,7 @@ export default function CottagesPage() {
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link
-                href="tel:+919000012345"
+                href="tel:+919892100098"
                 className="flex items-center justify-center gap-3 bg-[#E67E22] text-white px-8 py-5 rounded-full font-bold uppercase tracking-widest text-xs hover:bg-[#D35400] transition-all transform hover:scale-105 shadow-lg shadow-orange-500/20 group"
               >
                 <Phone size={16} />
@@ -541,7 +457,7 @@ export default function CottagesPage() {
                 <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
               </Link>
               <Link
-                href="mailto:hello@dnainasdreamland.com"
+                href="mailto:info.dreamlandnaina@gmail.com"
                 className="flex items-center justify-center gap-3 border border-white/20 text-white px-8 py-5 rounded-full font-bold uppercase tracking-widest text-xs hover:bg-white/10 transition-all"
               >
                 <Mail size={16} />
